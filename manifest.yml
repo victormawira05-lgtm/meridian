@@ -1,0 +1,110 @@
+modules:
+  jira:issuePanel:
+    - key: meridian-context-issue-context
+      resource: main
+      resolver:
+        function: context-resolver
+      viewportSize: medium
+      title: Meridian Ship Context
+      icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
+  confluence:contextMenu:
+    - key: meridian-context-decision-audit
+      resource: main
+      resolver:
+        function: context-resolver
+      title: Audit Decision Drift
+  rovo:agent:
+    - key: meridian-context-delivery-agent
+      name: Meridian Context Context Guardian
+      description: >
+        Detects decision drift across Jira, Confluence, Bitbucket, and Atlas Goals
+        using the Atlassian Teamwork Graph before teams ship.
+      prompt: >
+        You are the Context Guardian. Always inspect linked Confluence ADRs and
+        Atlas Goals via twg-query-neighborhood and detect-decision-drift before
+        recommending ship readiness. Cite exact issue and decision keys.
+      conversationStarters:
+        - Check PAY ship readiness and decision drift
+        - Which Confluence decisions constrain this Jira epic?
+      actions:
+        - detect-decision-drift
+        - assess-ship-readiness
+        - draft-handoff-brief
+  rovo:skill:
+    - key: meridian-context-drift-skill
+      name: Teamwork Graph Drift Analysis
+      description: Reusable skill that compares Confluence decisions against active Jira/Bitbucket work.
+      action: detect-decision-drift
+  rovo:action:
+    - key: detect-decision-drift
+      name: Detect Decision Drift
+      function: rovo-detect-drift
+      actionVerb: GET
+      description: Traverse Teamwork Graph links from a Jira key or Goal to find conflicting decisions.
+      inputs:
+        issueKey:
+          title: Issue or Goal Key
+          type: string
+          required: true
+          description: Atlassian key such as PAY-2041 or GOAL-42
+    - key: assess-ship-readiness
+      name: Assess Ship Readiness
+      function: rovo-assess-readiness
+      actionVerb: GET
+      description: Evaluate cross-silo blockers, missing approvals, and incident risk for a release.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: Jira project key
+    - key: draft-handoff-brief
+      name: Draft Context Handoff Brief
+      function: rovo-draft-handoff
+      actionVerb: CREATE
+      description: Generate a structured reconciliation note linking Confluence decisions and Jira work.
+      inputs:
+        findingId:
+          title: Drift Finding ID
+          type: string
+          required: true
+          description: Identifier of the drift conflict to reconcile
+  mcp:
+    - key: meridian-context-mcp-server
+      function: mcp-handler
+      title: Meridian Context Teamwork Graph MCP
+      description: Exposes Teamwork Graph context traversal and ship-readiness tools over MCP.
+  graph:connector:
+    - key: meridian-context-twg-connector
+      function: twg-sync-handler
+      name: Meridian Context Decision & Release Signals
+      description: Ingests decision-drift signals and release readiness state into Teamwork Graph.
+  function:
+    - key: context-resolver
+      handler: index.handler
+    - key: rovo-detect-drift
+      handler: rovo/actions.detectDecisionDrift
+    - key: rovo-assess-readiness
+      handler: rovo/actions.assessShipReadiness
+    - key: rovo-draft-handoff
+      handler: rovo/actions.draftHandoffBrief
+    - key: mcp-handler
+      handler: mcp/server.handler
+    - key: twg-sync-handler
+      handler: twg/connector.syncSignals
+resources:
+  - key: main
+    path: static/hello-world/build
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-content.all
+    - write:confluence-content
+    - read:graph:jira
+    - read:graph:confluence
+    - write:graph:connector
+app:
+  runtime:
+    name: nodejs20.x
+  id: ari:cloud:ecosystem::app/REPLACE_WITH_FORGE_REGISTER_ID
